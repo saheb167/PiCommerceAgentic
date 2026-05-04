@@ -27,11 +27,35 @@ export function usePhaseData() {
   }, [phase]);
 
   // Phase 3.7 — campaigns come from the store, with phase gating layered on.
-  // Day 0 / Day 1 still surface no campaigns (consistent with the phase narrative).
-  // Day 30+ surfaces base mocks plus any newly-created campaigns. We dedupe by ID
-  // so re-importing baseCampaigns into the store doesn't double-count.
+  // Day 0 / Day 1 only surface phase-specific mocks BUT we always surface
+  // newly-created store campaigns (i.e. anything not in baseCampaigns) so an
+  // agent-launched campaign immediately appears in Active campaigns regardless
+  // of the demo phase.
+  const baseIds = useMemo(() => new Set(baseCampaigns.map((c) => c.id)), []);
+  const newlyCreated = useMemo(
+    () => storeCampaigns.filter((c) => !baseIds.has(c.id)),
+    [storeCampaigns, baseIds],
+  );
+
   const campaigns: Campaign[] = useMemo(() => {
-    if (phase === 'day0' || phase === 'day1') return data.campaigns;
+    if (phase === 'day0' || phase === 'day1') {
+      // Phase mocks first, then live agent-created campaigns on top.
+      const seen = new Set<string>();
+      const merged: Campaign[] = [];
+      for (const c of newlyCreated) {
+        if (!seen.has(c.id)) {
+          seen.add(c.id);
+          merged.push(c);
+        }
+      }
+      for (const c of data.campaigns) {
+        if (!seen.has(c.id)) {
+          seen.add(c.id);
+          merged.push(c);
+        }
+      }
+      return merged;
+    }
     const seen = new Set<string>();
     const merged: Campaign[] = [];
     for (const c of storeCampaigns) {
@@ -48,7 +72,7 @@ export function usePhaseData() {
       }
     }
     return merged;
-  }, [phase, storeCampaigns, data.campaigns]);
+  }, [phase, storeCampaigns, data.campaigns, newlyCreated]);
 
   const isDay0 = phase === 'day0';
   const isDay1 = phase === 'day1';

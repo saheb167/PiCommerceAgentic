@@ -9,6 +9,7 @@ import { SetupStep } from './SetupStep';
 import { AudienceStep } from './AudienceStep';
 import { ReviewStep } from './ReviewStep';
 import { ContentScheduleStep } from './ContentScheduleStep';
+import { SuggestedPlanStep } from './SuggestedPlanStep';
 import { JourneyBuilderStep } from './journey/JourneyBuilderStep';
 import { SlimStepper } from './SlimStepper';
 import type { CampaignJourneyState } from './journey/journeyTypes';
@@ -114,6 +115,8 @@ export interface CampaignData {
     endDate: string;
     endTime: string;
     smartGoalFocus: 'start_ai' | 'all_round' | 'custom';
+    /** Sub-trigger inside Smart + AI mode. 'time' = bounded window, 'event' = run on event. */
+    smartTrigger: 'time' | 'event';
   };
   voiceConfig: Record<string, unknown>;
   highIntent: {
@@ -123,7 +126,7 @@ export interface CampaignData {
   };
 }
 
-const INITIAL_DATA: CampaignData = {
+export const INITIAL_DATA: CampaignData = {
   campaignType: 'simple_send',
   goal: {
     description: '',
@@ -170,6 +173,7 @@ const INITIAL_DATA: CampaignData = {
     endDate: '',
     endTime: '19:00',
     smartGoalFocus: 'start_ai',
+    smartTrigger: 'time',
   },
   voiceConfig: {},
   highIntent: {
@@ -185,12 +189,24 @@ interface Step {
 }
 
 function wizardSteps(campaignType: CampaignType): Step[] {
-  const step3Label = campaignType === 'journey' ? 'Build Flow' : 'Content & Schedule';
+  if (campaignType === 'journey') {
+    return [
+      { label: 'Setup', shortLabel: '1' },
+      { label: 'Audience', shortLabel: '2' },
+      { label: 'Build Flow', shortLabel: '3' },
+      { label: 'Review', shortLabel: '4' },
+    ];
+  }
+  // Quick run — Channels & Content first (decide WHAT to send), then Schedule
+  // & Trigger (WHEN + budget + priority), then a Suggested Plan step where the
+  // agent shows the optimised draft and the user can approve or open the
+  // journey builder for fine-tuning.
   return [
     { label: 'Setup', shortLabel: '1' },
     { label: 'Audience', shortLabel: '2' },
-    { label: step3Label, shortLabel: '3' },
-    { label: 'Review', shortLabel: '4' },
+    { label: 'Channels & Content', shortLabel: '3' },
+    { label: 'Schedule & Trigger', shortLabel: '4' },
+    { label: 'Suggested Plan', shortLabel: '5' },
   ];
 }
 
@@ -270,14 +286,16 @@ const slideVariants = {
 
 interface CampaignWizardProps {
   initialData?: Partial<CampaignData>;
+  /** Step index (1-based) the wizard should open on. Defaults to 1 (Setup). */
+  initialStep?: number;
 }
 
-export function CampaignWizard({ initialData }: CampaignWizardProps = {}) {
+export function CampaignWizard({ initialData, initialStep }: CampaignWizardProps = {}) {
   const navigate = useNavigate();
   const createCampaign = useCampaignStore((s) => s.createCampaign);
   const { segments } = usePhaseData();
   const { toast } = useToast();
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState(initialStep && initialStep > 1 ? initialStep : 1);
   const [direction, setDirection] = useState(1);
   const [campaignData, setCampaignData] = useState<CampaignData>(() => ({
     ...INITIAL_DATA,
@@ -459,9 +477,26 @@ export function CampaignWizard({ initialData }: CampaignWizardProps = {}) {
             {currentStep === 1 && <SetupStep {...stepProps} />}
             {currentStep === 2 && <AudienceStep {...stepProps} />}
             {currentStep === 3 && campaignData.campaignType === 'simple_send' && (
-              <ContentScheduleStep {...stepProps} />
+              <ContentScheduleStep {...stepProps} subStep="content" />
             )}
-            {currentStep === 4 && <ReviewStep {...stepProps} />}
+            {currentStep === 4 && campaignData.campaignType === 'simple_send' && (
+              <ContentScheduleStep {...stepProps} subStep="schedule" />
+            )}
+            {currentStep === totalSteps && campaignData.campaignType === 'simple_send' && (
+              <SuggestedPlanStep
+                {...stepProps}
+                onApprove={handleLaunch}
+                onEditInJourneyBuilder={() => {
+                  // Switch to journey mode and jump to step 3 (Build Flow) so
+                  // the user can fine-tune the canvas before launching.
+                  handleUpdate({ campaignType: 'journey' });
+                  setCurrentStep(3);
+                }}
+              />
+            )}
+            {currentStep === totalSteps && campaignData.campaignType === 'journey' && (
+              <ReviewStep {...stepProps} />
+            )}
           </motion.div>
         </AnimatePresence>
       </div>

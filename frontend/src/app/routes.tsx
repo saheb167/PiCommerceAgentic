@@ -1,6 +1,7 @@
 import { Navigate, Routes, Route } from 'react-router-dom';
 
-import { Dashboard } from '@/pages/Dashboard';
+import { AgentHome } from '@/pages/AgentHome';
+import { AgentActivity } from '@/pages/AgentActivity';
 
 import { Campaigns } from '@/pages/Campaigns';
 import { CreateCampaign } from '@/pages/CreateCampaign';
@@ -13,8 +14,6 @@ import { AgentBuilder } from '@/pages/AgentBuilder';
 import { ChatAgentBuilder } from '@/pages/ChatAgentBuilder';
 import { AgentDetail } from '@/pages/AgentDetail';
 
-import { KnowledgeBases } from '@/pages/KnowledgeBases';
-import { KnowledgeBaseDetail } from '@/pages/KnowledgeBaseDetail';
 import { Tools } from '@/pages/Tools';
 
 import { Audiences } from '@/pages/Audiences';
@@ -26,15 +25,10 @@ import { ContentLibrary } from '@/pages/ContentLibrary';
 import { CreateContentTemplate } from '@/pages/CreateContentTemplate';
 
 import { Monitoring } from '@/pages/Monitoring';
-import { CallLogs } from '@/pages/CallLogs';
-import { CallDetail } from '@/pages/CallDetail';
 import { Analytics } from '@/pages/Analytics';
-import { Reports } from '@/pages/Reports';
 
 import { ChannelConfig } from '@/pages/ChannelConfig';
 import { Integrations } from '@/pages/Integrations';
-import { TeamRoles } from '@/pages/TeamRoles';
-import { AuditLog } from '@/pages/AuditLog';
 import { Settings } from '@/pages/Settings';
 
 /**
@@ -48,7 +42,10 @@ import { Settings } from '@/pages/Settings';
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Dashboard />} />
+      {/* AGENTIC v6 — Agent Home is the landing surface */}
+      <Route path="/" element={<AgentHome />} />
+      <Route path="/activity" element={<AgentActivity />} />
+      <Route path="/agent-settings" element={<Navigate to="/" replace />} />
 
       {/* BUILD — Campaigns (first per ADR 0002) */}
       <Route path="/campaigns" element={<Campaigns />} />
@@ -64,11 +61,7 @@ export function AppRoutes() {
       <Route path="/agents/:id/edit" element={<AgentBuilder mode="edit" />} />
       <Route path="/agents/:id" element={<AgentDetail />} />
 
-      {/* BUILD — Knowledge Bases (Phase 2) */}
-      <Route path="/knowledge-bases" element={<KnowledgeBases />} />
-      <Route path="/knowledge-bases/:id" element={<KnowledgeBaseDetail />} />
-
-      {/* BUILD — Tools */}
+      {/* BUILD — Tools (Knowledge Bases now scoped to agent configuration only) */}
       <Route path="/tools" element={<Tools />} />
 
       {/* BUILD — Audiences */}
@@ -85,16 +78,11 @@ export function AppRoutes() {
 
       {/* OBSERVE */}
       <Route path="/monitoring" element={<Monitoring />} />
-      <Route path="/monitoring/calls" element={<CallLogs />} />
-      <Route path="/monitoring/calls/:id" element={<CallDetail />} />
       <Route path="/analytics" element={<Analytics />} />
-      <Route path="/reports" element={<Reports />} />
 
       {/* CONFIGURE */}
       <Route path="/configure/channels" element={<ChannelConfig />} />
       <Route path="/configure/integrations" element={<Integrations />} />
-      <Route path="/configure/team" element={<TeamRoles />} />
-      <Route path="/configure/audit-log" element={<AuditLog />} />
       <Route path="/configure/workspace" element={<Settings />} />
 
       {/* Legacy redirects — keep one phase, then remove */}
@@ -102,8 +90,17 @@ export function AppRoutes() {
       <Route path="/settings/integrations" element={<Navigate to="/configure/integrations" replace />} />
       <Route path="/channels" element={<Navigate to="/configure/channels" replace />} />
       <Route path="/templates" element={<Navigate to="/content-library" replace />} />
+      {/* Removed sections (sent home for now) */}
+      <Route path="/dashboard" element={<Navigate to="/" replace />} />
+      <Route path="/knowledge-bases" element={<Navigate to="/" replace />} />
+      <Route path="/knowledge-bases/:id" element={<Navigate to="/" replace />} />
+      <Route path="/monitoring/calls" element={<Navigate to="/monitoring" replace />} />
+      <Route path="/monitoring/calls/:id" element={<Navigate to="/monitoring" replace />} />
+      <Route path="/reports" element={<Navigate to="/analytics" replace />} />
+      <Route path="/configure/team" element={<Navigate to="/configure/workspace" replace />} />
+      <Route path="/configure/audit-log" element={<Navigate to="/activity" replace />} />
 
-      {/* Catch-all → Dashboard */}
+      {/* Catch-all → Agent Home */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

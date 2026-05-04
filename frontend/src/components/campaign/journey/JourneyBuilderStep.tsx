@@ -85,6 +85,9 @@ interface JourneyBuilderStepProps {
   onNext?: () => void;
   onSaveDraft?: () => void;
   isLastStep?: boolean;
+  /** When true, suppress the built-in JourneyCanvasFooter so callers (e.g. the
+   *  agent-mode shell) can render their own action bar. */
+  hideFooter?: boolean;
 }
 
 function hasTrigger(nodes: JourneyFlowNode[]) {
@@ -115,6 +118,7 @@ function JourneyBuilderCanvas({
   onNext,
   onSaveDraft,
   isLastStep,
+  hideFooter,
 }: JourneyBuilderStepProps) {
   const journey = campaignData.journey;
   const { fitView, screenToFlowPosition, zoomIn, zoomOut } = useReactFlow();
@@ -503,7 +507,7 @@ function JourneyBuilderCanvas({
     <div className="relative flex h-full flex-col bg-canvas">
       {/* Canvas region — relative anchor for absolute overlays (palette, controls, panel, starter) */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <div className="relative flex-1 min-w-0 journey-flow-surface">
+        <div className="relative flex-1 min-w-0 overflow-hidden journey-flow-surface">
           <ReactFlow
             nodes={journey.nodes}
             edges={decoratedEdges}
@@ -797,19 +801,21 @@ function JourneyBuilderCanvas({
         />
       </div>
 
-      {/* Docked footer (always visible) */}
-      <JourneyCanvasFooter
-        onBack={onBack ?? (() => undefined)}
-        onSaveDraft={onSaveDraft ?? (() => undefined)}
-        onNext={onNext ?? (() => undefined)}
-        isLastStep={isLastStep ?? false}
-        nextDisabled={validation.issues.length > 0}
-        nextDisabledReason={
-          validation.issues.length > 0
-            ? `${validation.issues.length} validation issue${validation.issues.length === 1 ? '' : 's'} — open the validate popover to review`
-            : undefined
-        }
-      />
+      {/* Docked footer (suppressed in agent-mode shell) */}
+      {!hideFooter && (
+        <JourneyCanvasFooter
+          onBack={onBack ?? (() => undefined)}
+          onSaveDraft={onSaveDraft ?? (() => undefined)}
+          onNext={onNext ?? (() => undefined)}
+          isLastStep={isLastStep ?? false}
+          nextDisabled={validation.issues.length > 0}
+          nextDisabledReason={
+            validation.issues.length > 0
+              ? `${validation.issues.length} validation issue${validation.issues.length === 1 ? '' : 's'} — open the validate popover to review`
+              : undefined
+          }
+        />
+      )}
 
       <PrebuiltJourneyModal
         open={templateOpen}

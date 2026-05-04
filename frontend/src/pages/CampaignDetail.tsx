@@ -543,6 +543,12 @@ export function CampaignDetail() {
     ? (campaign.metrics.converted / totalReached) * 100
     : 0;
 
+  // A campaign is "fresh" (just-launched) when no message has been sent yet.
+  // Hide analytics sections that would otherwise show misleading hardcoded
+  // mock data and surface a clear empty state instead.
+  const isFresh = campaign.metrics.sent === 0;
+  const dash = '\u2014';
+
   const anomalyBg =
     (anomaly as unknown as { severity?: string })?.severity === 'critical'
       ? 'bg-red-50 border-red-300 text-red-900'
@@ -668,57 +674,78 @@ export function CampaignDetail() {
           {/* Total Contacted */}
           <KPICard
             label="Contacted"
-            value={formatCount(totalReached)}
-            sub={`of ${formatCount(audienceSize)} users (${formatPercent(reachedPct)})`}
+            value={isFresh ? dash : formatCount(totalReached)}
+            sub={isFresh ? `Audience: ${formatCount(audienceSize)}` : `of ${formatCount(audienceSize)} users (${formatPercent(reachedPct)})`}
             trendUp
-            progress={reachedPct}
+            progress={isFresh ? undefined : reachedPct}
           />
           {/* Total Spend */}
           <KPICard
             label="Total Spend"
-            value={formatINR(totalSpend)}
+            value={isFresh ? dash : formatINR(totalSpend)}
             sub={`of ${formatINR(campaign.budget.allocated)} allocated`}
             trendUp={false}
-            progress={campaign.budget.allocated > 0 ? (campaign.budget.spent / campaign.budget.allocated) * 100 : 0}
+            progress={isFresh ? undefined : (campaign.budget.allocated > 0 ? (campaign.budget.spent / campaign.budget.allocated) * 100 : 0)}
           />
           {/* Converted */}
           <KPICard
             label="Converted"
-            value={formatCount(campaign.metrics.converted)}
-            sub={`${formatPercent(convRate)} conversion rate`}
+            value={isFresh ? dash : formatCount(campaign.metrics.converted)}
+            sub={isFresh ? 'No conversions yet' : `${formatPercent(convRate)} conversion rate`}
             trendUp
           />
           {/* Blended ROI */}
           <KPICard
             label="Blended ROI"
-            value={formatROI(roi)}
-            sub="above 3.5x avg"
-            trendUp={roi >= 3.5}
-            highlight
+            value={isFresh ? dash : formatROI(roi)}
+            sub={isFresh ? 'Awaiting attribution' : 'above 3.5x avg'}
+            trendUp={!isFresh && roi >= 3.5}
+            highlight={!isFresh}
           />
           {/* Delivery Rate */}
           <KPICard
             label="Delivery Rate"
-            value={formatPercent(deliveryRate)}
-            sub={`${formatCount(campaign.metrics.delivered)} delivered`}
-            trendUp={deliveryRate >= 88}
-            progress={deliveryRate}
+            value={isFresh ? dash : formatPercent(deliveryRate)}
+            sub={isFresh ? 'No sends yet' : `${formatCount(campaign.metrics.delivered)} delivered`}
+            trendUp={!isFresh && deliveryRate >= 88}
+            progress={isFresh ? undefined : deliveryRate}
           />
           {/* Conversion Rate */}
           <KPICard
             label="Conversion Rate"
-            value={formatPercent(convRate)}
-            sub={`${formatCount(campaign.metrics.converted)} converted`}
-            trendUp={convRate >= 4}
-            progress={Math.min(100, convRate * 10)}
+            value={isFresh ? dash : formatPercent(convRate)}
+            sub={isFresh ? 'No conversions yet' : `${formatCount(campaign.metrics.converted)} converted`}
+            trendUp={!isFresh && convRate >= 4}
+            progress={isFresh ? undefined : Math.min(100, convRate * 10)}
           />
         </div>
+        {isFresh && (
+          <div className="mt-3 inline-flex items-center gap-2 rounded-md border border-brand-500/30 bg-brand-500/[0.06] px-3 py-2 text-[12px] text-text-secondary">
+            <TrendingUp size={12} className="text-brand-500" />
+            Just launched — metrics, breakdowns and health will populate as the agent starts running.
+          </div>
+        )}
       </section>
 
       {/* ── Campaign Health Card ───────────────────────────────────────────── */}
-      <CampaignHealthCard deliveryRate={deliveryRate} engagementRate={34} convRate={convRate} />
+      {!isFresh && (
+        <CampaignHealthCard deliveryRate={deliveryRate} engagementRate={34} convRate={convRate} />
+      )}
 
       {/* ── Section 3: Performance Table (Sub-segment / Channel toggle) ── */}
+      {isFresh ? (
+        <section>
+          <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#F9FAFB] p-8 text-center">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+              Performance Breakdown
+            </h2>
+            <p className="mt-2 text-[13px] text-text-secondary">
+              No data yet. Sub-segment, channel, spend and health analytics will appear here as
+              soon as the agent starts sending.
+            </p>
+          </div>
+        </section>
+      ) : (
       <section>
         {/* Spend Distribution stacked bar */}
         <SpendDistributionBar />
@@ -864,9 +891,11 @@ export function CampaignDetail() {
         </div>
         )}
       </section>
+      )}
 
 
       {/* ── Section 6: Content Variant Performance ────────────────────────── */}
+      {!isFresh && (
       <section>
         <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-text-secondary">
           Content Variant Performance
@@ -948,8 +977,10 @@ export function CampaignDetail() {
           </div>{/* end table wrapper */}
         </div>{/* end 2-col grid */}
       </section>
+      )}
 
       {/* ── Section 8: AI Companion Insights ──────────────────────────────── */}
+      {!isFresh && (
       <section>
         <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-text-secondary">
           AI Companion Insights
@@ -1093,6 +1124,7 @@ export function CampaignDetail() {
           </div>
         </div>
       </section>
+      )}
     </motion.div>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
@@ -19,6 +19,8 @@ import {
   Layout,
   MessageSquareText,
   Megaphone,
+  Sparkles,
+  CheckCircle2,
 } from 'lucide-react';
 import { usePhaseData } from '@/hooks/usePhaseData';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -26,6 +28,15 @@ import { ChannelIcon } from '@/components/common/ChannelIcon';
 import { EmptyState } from '@/components/common/EmptyState';
 import { formatCount } from '@/utils/format';
 import type { ChannelType } from '@/types';
+import { Button, useToast } from '@/components/ui';
+import { useCampaignStore } from '@/store/campaignStore';
+import { usePhaseStore } from '@/store/phaseStore';
+import type {
+  AgentPlan,
+  CampaignFlowLocationState,
+  ChannelTint,
+  PlanCohort,
+} from '@/pages/CreateCampaign';
 
 // ─── Content Types ────────────────────────────────────────────────────────────
 
@@ -655,13 +666,114 @@ function SubSegmentCard({ seg, index }: { seg: SubSegment; index: number }) {
   );
 }
 
+// ─── Agent-plan → SubSegments adapter ─────────────────────────────────────────
+
+const TINT_TO_CHANNEL: Record<ChannelTint, ChannelType> = {
+  voice: 'ai_voice',
+  wa: 'whatsapp',
+  sms: 'sms',
+  rcs: 'rcs',
+  push: 'push_notification',
+};
+
+function contentForChannel(tint: ChannelTint): StepContent {
+  switch (tint) {
+    case 'voice':
+      return {
+        kind: 'ai_voice',
+        scriptSummary:
+          'Greet by name, mention overdue amount + due date, offer payment link or talk to agent. Log promise-to-pay date if captured.',
+        language: 'Hindi / Kannada (code-switch)',
+      };
+    case 'wa':
+      return {
+        kind: 'whatsapp',
+        text:
+          'Namaste {{first_name}} 🙏\n\nYour EMI of ₹{{amount}} is overdue by {{days}} days. Pay now to avoid additional charges and protect your credit score.',
+        ctaLabel: 'Pay now →',
+        hasImage: true,
+      };
+    case 'sms':
+      return {
+        kind: 'sms',
+        text:
+          'Dear {{first_name}}, your EMI of Rs.{{amount}} is overdue. Pay now: {{link}}. Avoid penalty. -Lender',
+      };
+    case 'rcs':
+      return {
+        kind: 'rcs',
+        text: 'Your loan payment is due. Pick a quick option below.',
+        buttons: ['Pay full', 'Pay partial', 'Talk to agent'],
+      };
+    case 'push':
+      return {
+        kind: 'push_notification',
+        title: 'EMI overdue — action required',
+        body: 'Pay now to avoid penalty and keep your credit score intact.',
+      };
+  }
+}
+
+function buildSubSegmentsFromPlan(plan: AgentPlan): SubSegment[] {
+  const total = plan.cohorts.reduce((s, c) => s + c.size, 0) || 1;
+  return plan.cohorts.map((c: PlanCohort) => {
+    const journey: JourneyStep[] = [
+      {
+        channel: TINT_TO_CHANNEL[c.primary.tint],
+        waitLabel: `Day 0 — ${c.timing}`,
+        trigger: 'Cohort entry',
+        content: contentForChannel(c.primary.tint),
+      },
+    ];
+    if (c.fallbackChannel.tint !== 'none') {
+      journey.push({
+        channel: TINT_TO_CHANNEL[c.fallbackChannel.tint as ChannelTint],
+        waitLabel: `${c.fallbackWindow} — fallback`,
+        trigger: 'No response from primary',
+        content: contentForChannel(c.fallbackChannel.tint as ChannelTint),
+      });
+    }
+    return {
+      name: c.name,
+      users: c.size,
+      percentOfAudience: Math.round((c.size / total) * 100),
+      journey,
+    };
+  });
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export function CampaignFlow() {
   const { id } = useParams<{ id: string }>();
   const { campaigns, isDay0, isDay1 } = usePhaseData();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const updateStatus = useCampaignStore((s) => s.updateStatus);
+  const sidebarCollapsed = usePhaseStore((s) => s.sidebarCollapsed);
+  const sidebarWidth = sidebarCollapsed ? 64 : 240;
+
+  const flowState = (location.state as CampaignFlowLocationState | null) ?? null;
+  const agentPlan = flowState?.agentPlan;
+  const fromAgent = !!flowState?.fromAgent;
+
+  const subSegments: SubSegment[] = agentPlan
+    ? buildSubSegmentsFromPlan(agentPlan)
+    : SUB_SEGMENTS;
 
   const campaign = campaigns.find((c) => c.id === id);
+
+  function approveAndLaunchFromCanvas() {
+    if (!campaign) return;
+    updateStatus(campaign.id, 'active');
+    toast.toast({
+      kind: 'success',
+      title: 'Campaign launched',
+      body: `${campaign.name} is now active. Agent will report progress on Agent Home.`,
+    });
+    navigate(`/campaigns/${campaign.id}`);
+  }
 
   // Empty state for Day 0 / Day 1
   if (isDay0 || isDay1 || !campaign) {
@@ -688,10 +800,10 @@ export function CampaignFlow() {
   }
 
   const uniqueChannels = Array.from(new Set(campaign.channels)) as ChannelType[];
-  const totalAudienceUsers = SUB_SEGMENTS.reduce((s, seg) => s + seg.users, 0);
+  const totalAudienceUsers = subSegments.reduce((s, seg) => s + seg.users, 0);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col gap-6 ${fromAgent ? 'pb-32' : ''}`}>
       {/* Breadcrumb */}
       <div className="flex items-center gap-2 text-sm text-text-secondary">
         <Link to="/campaigns" className="hover:text-text-primary">
@@ -734,6 +846,29 @@ export function CampaignFlow() {
           </Link>
         </div>
       </div>
+
+      {/* Agent-designed banner */}
+      {fromAgent && (
+        <div className="rounded-md border border-brand-500/30 bg-brand-500/[0.06] px-4 py-3 flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md"
+              style={{ backgroundColor: 'rgba(124, 92, 255, 0.15)', color: '#7C5CFF' }}
+            >
+              <Sparkles size={16} />
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <div className="text-[14px] font-semibold text-text-primary">
+                Agent-designed journey loaded on canvas
+              </div>
+              <div className="text-[12px] text-text-secondary">
+                {subSegments.length} sub-segments mapped from your intent. Click any row below to
+                inspect channel, timing and content. Approve &amp; launch when ready.
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Section 1: Campaign Overview */}
       <div className="rounded-lg bg-white ring-1 ring-[#E5E7EB]">
@@ -788,7 +923,7 @@ export function CampaignFlow() {
               Sub-segments
             </div>
             <p className="text-2xl font-bold text-text-primary">
-              {SUB_SEGMENTS.length}
+              {subSegments.length}
             </p>
             <p className="text-xs text-text-secondary">
               {formatCount(totalAudienceUsers)} users mapped
@@ -809,12 +944,44 @@ export function CampaignFlow() {
         </div>
 
         <div className="flex flex-col gap-2">
-          {SUB_SEGMENTS.map((seg, i) => (
+          {subSegments.map((seg, i) => (
             <SubSegmentCard key={seg.name} seg={seg} index={i} />
           ))}
         </div>
       </div>
 
+      {/* Agent-designed bottom action bar — only when arrived from review screen */}
+      {fromAgent && (
+        <div
+          className="fixed bottom-0 right-0 z-30 px-4 py-3 bg-gradient-to-t from-bg via-bg/95 to-bg/0 transition-[left] duration-200"
+          style={{ left: sidebarWidth }}
+        >
+          <div className="mx-auto max-w-full rounded-md border border-border-default bg-surface px-5 py-3 flex flex-wrap items-center justify-between gap-3 shadow-[0_-2px_12px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.06)] backdrop-blur supports-[backdrop-filter]:bg-surface/95">
+            <div className="flex items-center gap-3">
+              <Button
+                variant="ghost"
+                size="sm"
+                iconLeft={<ArrowLeft size={14} />}
+                onClick={() => navigate('/campaigns/new')}
+              >
+                Back to agent plan
+              </Button>
+              <span className="inline-flex items-center gap-1.5 text-[12px] text-text-secondary">
+                <Sparkles size={12} className="text-brand-500" />
+                Agent-designed journey · click any sub-segment to inspect content
+              </span>
+            </div>
+            <Button
+              variant="primary"
+              size="lg"
+              iconLeft={<CheckCircle2 size={16} />}
+              onClick={approveAndLaunchFromCanvas}
+            >
+              Approve &amp; launch
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

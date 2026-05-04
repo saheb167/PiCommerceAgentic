@@ -1,24 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  BarChart2,
-  Megaphone,
-  Bot,
+  Smartphone,
+  MessageCircle,
+  Radio as RadioIcon,
+  Volume2,
+  Mail,
+  Trophy,
+  IndianRupee,
+  Users,
+  AlertTriangle,
   Sparkles,
   TrendingUp,
-  ArrowRight,
-  AlertTriangle,
-  Lightbulb,
-  Target,
-  Zap,
-  ChevronDown,
-  ChevronUp,
+  Calendar,
+  Megaphone,
+  Filter as FilterIcon,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { usePhaseData } from '@/hooks/usePhaseData';
 import {
-  AreaChart,
-  Area,
   BarChart,
   Bar,
   XAxis,
@@ -26,660 +26,793 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  Cell,
 } from 'recharts';
-import { usePhaseData } from '@/hooks/usePhaseData';
-import { useInsights } from '@/hooks/useInsights';
-import { useAgentStore } from '@/store/agentStore';
-import type { Campaign, Insight } from '@/types';
-import type { Agent } from '@/types/agent';
+import type { LucideIcon } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { KPIBar } from '@/components/analytics/KPIBar';
-import { CostRevenueChart } from '@/components/analytics/CostRevenueChart';
-import { ChannelIcon } from '@/components/common/ChannelIcon';
-import { EmptyState } from '@/components/common/EmptyState';
-import { InlineInsight } from '@/components/ai/InlineInsight';
-import { formatINR, formatCount, formatPercent, formatROI } from '@/utils/format';
-import { Link } from 'react-router-dom';
+import { cn } from '@/components/ui';
+import {
+  CHANNEL_ANALYTICS,
+  rowMetrics,
+  type AnalyticsChannelRow,
+  type AnalyticsChannelId,
+} from '@/data/mock/channelAnalytics';
 
-type ActiveTab = 'overview' | 'campaigns' | 'agents';
+/**
+ * /analytics — Channel Analytics
+ *
+ * Five-channel mix view: KPI tiles, conversion + ROI bar charts, breakdown
+ * table, and an auto-generated AI summary panel.
+ */
 
-// AI Recommendation types
-interface AIRecommendation {
-  id: string;
-  type: 'opportunity' | 'warning' | 'optimization' | 'insight';
-  scope: 'campaign' | 'agent' | 'global';
-  title: string;
-  description: string;
-  impact: string;
-  action: string;
-  actionLabel: string;
-  confidence: number;
-  relatedEntity?: string;
-}
-
-const AI_RECOMMENDATIONS: AIRecommendation[] = [
-  {
-    id: 'rec_1',
-    type: 'opportunity',
-    scope: 'campaign',
-    title: 'Switch High-LTV segment to AI Voice for 3x conversion lift',
-    description: 'Your High-LTV Re-engagement campaign is using SMS as primary channel, but AI Voice shows 7.2% conversion vs SMS at 2.1% for similar segments across the platform.',
-    impact: 'Estimated +2,400 additional conversions per month',
-    action: '/campaigns/camp_001/edit',
-    actionLabel: 'Edit Campaign Channels',
-    confidence: 92,
-    relatedEntity: 'High-LTV Re-engagement',
-  },
-  {
-    id: 'rec_2',
-    type: 'warning',
-    scope: 'campaign',
-    title: 'Festival Cashback Promo approaching budget ceiling',
-    description: 'Current burn rate will exhaust budget in 2.3 days. Campaign is performing at 4.2x ROI — consider increasing budget to capture remaining opportunity.',
-    impact: 'Risk of stopping a high-ROI campaign prematurely',
-    action: '/campaigns/camp_002/edit',
-    actionLabel: 'Adjust Budget',
-    confidence: 98,
-    relatedEntity: 'Festival Cashback Promo',
-  },
-  {
-    id: 'rec_3',
-    type: 'optimization',
-    scope: 'agent',
-    title: 'Sales Agent: Add budget objection handling to improve close rate',
-    description: 'Failure analysis shows 55% of failed calls involve misunderstood intents around pricing. Adding explicit budget handling could reduce failures by 40%.',
-    impact: 'Projected success rate increase from 87.3% to 92%',
-    action: '/agents/agent_1',
-    actionLabel: 'View Agent',
-    confidence: 87,
-    relatedEntity: 'Sales Outreach Agent',
-  },
-  {
-    id: 'rec_4',
-    type: 'insight',
-    scope: 'global',
-    title: 'WhatsApp messages between 10-11 AM show 2.4x higher open rates',
-    description: 'Cross-campaign analysis reveals a strong time-of-day signal for WhatsApp delivery. Scheduling campaigns in this window could significantly boost engagement.',
-    impact: '+18% average open rate improvement',
-    action: '/campaigns/new',
-    actionLabel: 'Apply to New Campaign',
-    confidence: 94,
-  },
-  {
-    id: 'rec_5',
-    type: 'optimization',
-    scope: 'agent',
-    title: 'Switch Support Agent to gpt-realtime-mini for 35% cost reduction',
-    description: 'Your Customer Support Agent uses gpt-realtime (1.5x cost) but the support use case shows negligible quality difference with gpt-realtime-mini. Switch to save without impacting performance.',
-    impact: 'Save approx $980/month with same 92.5% success rate',
-    action: '/agents/agent_2',
-    actionLabel: 'View Agent',
-    confidence: 91,
-    relatedEntity: 'Customer Support Agent',
-  },
-  {
-    id: 'rec_6',
-    type: 'opportunity',
-    scope: 'campaign',
-    title: 'Untapped segment: Dormant users with high past LTV',
-    description: 'We identified 45K users who were high-value 6+ months ago but haven\'t been targeted. Similar re-activation campaigns on the platform see 3.8% conversion rates.',
-    impact: 'Potential 1,710 reactivated users, est. revenue impact 8.5L',
-    action: '/campaigns/new',
-    actionLabel: 'Create Campaign',
-    confidence: 82,
-  },
-];
-
-const REC_ICONS = {
-  opportunity: { icon: Target, color: 'text-green-600', bg: 'bg-green-50', border: 'border-green-200' },
-  warning: { icon: AlertTriangle, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-200' },
-  optimization: { icon: Zap, color: 'text-purple-600', bg: 'bg-purple-50', border: 'border-purple-200' },
-  insight: { icon: Lightbulb, color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-200' },
+const CHANNEL_META: Record<
+  AnalyticsChannelId,
+  { icon: LucideIcon; iconClass: string }
+> = {
+  sms: { icon: Smartphone, iconClass: 'text-amber-600 bg-amber-50' },
+  whatsapp: { icon: MessageCircle, iconClass: 'text-emerald-600 bg-emerald-50' },
+  rcs: { icon: RadioIcon, iconClass: 'text-violet-600 bg-violet-50' },
+  ai_voice: { icon: Volume2, iconClass: 'text-cyan bg-cyan/10' },
+  email: { icon: Mail, iconClass: 'text-rose-600 bg-rose-50' },
 };
 
-// Campaign deep-dive mock data
-const CAMPAIGN_TREND_DATA = [
-  { day: 'Jan 22', sent: 8500, delivered: 8160, converted: 357 },
-  { day: 'Jan 23', sent: 12400, delivered: 11904, converted: 536 },
-  { day: 'Jan 24', sent: 15600, delivered: 14976, converted: 689 },
-  { day: 'Jan 25', sent: 9800, delivered: 9408, converted: 412 },
-  { day: 'Jan 26', sent: 14500, delivered: 13920, converted: 627 },
-  { day: 'Jan 27', sent: 18700, delivered: 17952, converted: 843 },
-  { day: 'Jan 28', sent: 20300, delivered: 19488, converted: 914 },
+function fmtINR(n: number): string {
+  if (n >= 10000000) return `₹${(n / 10000000).toFixed(2)}Cr`;
+  if (n >= 100000) return `₹${(n / 100000).toFixed(2)}L`;
+  if (n >= 1000) return `₹${(n / 1000).toFixed(1)}k`;
+  return `₹${n.toFixed(0)}`;
+}
+
+function fmtNum(n: number): string {
+  return n.toLocaleString('en-IN');
+}
+
+type EnrichedRow = AnalyticsChannelRow & {
+  convRate: number;
+  roi: number;
+  deliveryRate: number;
+  openRate: number;
+};
+
+type TimePeriod = '7d' | '30d' | '90d' | 'mtd' | 'all';
+const TIME_PERIODS: Array<{ id: TimePeriod; label: string }> = [
+  { id: '7d', label: 'Last 7 days' },
+  { id: '30d', label: 'Last 30 days' },
+  { id: '90d', label: 'Last 90 days' },
+  { id: 'mtd', label: 'Month to date' },
+  { id: 'all', label: 'All time' },
 ];
 
-// Agent deep-dive mock data
-const AGENT_TREND_DATA = [
-  { day: 'Jan 22', calls: 89, success: 78, cost: 311 },
-  { day: 'Jan 23', calls: 124, success: 109, cost: 434 },
-  { day: 'Jan 24', calls: 156, success: 138, cost: 546 },
-  { day: 'Jan 25', calls: 98, success: 85, cost: 343 },
-  { day: 'Jan 26', calls: 145, success: 127, cost: 507 },
-  { day: 'Jan 27', calls: 187, success: 164, cost: 654 },
-  { day: 'Jan 28', calls: 203, success: 179, cost: 710 },
-];
-
-function RecommendationCard({ rec }: { rec: AIRecommendation }) {
-  const [expanded, setExpanded] = useState(false);
-  const cfg = REC_ICONS[rec.type];
-  const Icon = cfg.icon;
-
-  return (
-    <div className={`rounded-lg border-2 ${cfg.border} ${cfg.bg} overflow-hidden transition-all`}>
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-start gap-3 p-4 text-left"
-        data-testid={`rec-${rec.id}`}
-      >
-        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white`}>
-          <Icon size={18} className={cfg.color} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <h4 className="text-sm font-semibold text-text-primary">{rec.title}</h4>
-          </div>
-          <div className="flex items-center gap-3 text-xs">
-            <span className="text-text-secondary capitalize">{rec.scope}</span>
-            <span className="text-text-secondary">{rec.confidence}% confidence</span>
-            {rec.relatedEntity && (
-              <span className="text-text-secondary">{rec.relatedEntity}</span>
-            )}
-          </div>
-        </div>
-        <div className="shrink-0 mt-1">
-          {expanded ? (
-            <ChevronUp size={16} className="text-text-secondary" />
-          ) : (
-            <ChevronDown size={16} className="text-text-secondary" />
-          )}
-        </div>
-      </button>
-      <AnimatePresence>
-        {expanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
-          >
-            <div className="px-4 pb-4 pt-0">
-              <div className="rounded-lg bg-white p-4 space-y-3">
-                <p className="text-sm text-text-secondary">{rec.description}</p>
-                <div className="flex items-center gap-2 text-sm">
-                  <TrendingUp size={14} className="text-green-600" />
-                  <span className="font-medium text-text-primary">{rec.impact}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-cyan"
-                      style={{ width: `${rec.confidence}%` }}
-                    />
-                  </div>
-                  <span className="text-xs font-medium text-text-primary">{rec.confidence}%</span>
-                </div>
-                <Link
-                  to={rec.action}
-                  className="inline-flex items-center gap-2 rounded-md bg-cyan px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-cyan/90"
-                >
-                  {rec.actionLabel}
-                  <ArrowRight size={14} />
-                </Link>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-function AIRecommendationsPanel({ scope }: { scope: 'all' | 'campaign' | 'agent' }) {
-  const filtered = scope === 'all'
-    ? AI_RECOMMENDATIONS
-    : AI_RECOMMENDATIONS.filter((r) => r.scope === scope || r.scope === 'global');
-
-  return (
-    <div className="rounded-lg ring-1 ring-[#E5E7EB] overflow-hidden">
-      <div className="flex items-center gap-3 px-5 py-4 bg-gradient-to-r from-cyan/5 to-purple-50 border-b border-[#E5E7EB]">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white ring-1 ring-cyan/20">
-          <Sparkles size={18} className="text-cyan" />
-        </div>
-        <div>
-          <h3 className="text-sm font-semibold text-text-primary">AI Recommendations</h3>
-          <p className="text-xs text-text-secondary">
-            {filtered.length} actionable insights based on cross-platform analysis
-          </p>
-        </div>
-      </div>
-      <div className="p-4 space-y-3">
-        {filtered.map((rec) => (
-          <RecommendationCard key={rec.id} rec={rec} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function CampaignDeepDive({ campaigns }: { campaigns: Campaign[] }) {
-  const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(
-    campaigns.filter((c) => c.metrics.sent > 0)[0] || null
-  );
-
-  const activeCampaigns = campaigns.filter((c) => c.metrics.sent > 0);
-
-  return (
-    <div className="space-y-6">
-      {/* Campaign Selector */}
-      <div className="flex items-center gap-4">
-        <span className="text-sm font-medium text-text-secondary">Deep Dive Into:</span>
-        <div className="flex flex-wrap gap-2">
-          {activeCampaigns.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => setSelectedCampaign(c)}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all ${
-                selectedCampaign?.id === c.id
-                  ? 'bg-cyan text-white'
-                  : 'bg-gray-100 text-text-secondary hover:bg-gray-200'
-              }`}
-              data-testid={`campaign-pill-${c.id}`}
-            >
-              <Megaphone size={14} />
-              {c.name}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {selectedCampaign && (
-        <motion.div
-          key={selectedCampaign.id}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="space-y-6"
-        >
-          {/* Campaign KPIs */}
-          <div className="grid grid-cols-5 gap-4">
-            <div className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB]">
-              <div className="text-xs text-text-secondary mb-1">Total Sent</div>
-              <div className="text-xl font-bold text-text-primary">{formatCount(selectedCampaign.metrics.sent)}</div>
-              <div className="text-xs text-green-600 mt-1">Delivery: {formatPercent(selectedCampaign.metrics.deliveryRate)}</div>
-            </div>
-            <div className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB]">
-              <div className="text-xs text-text-secondary mb-1">Conversions</div>
-              <div className="text-xl font-bold text-text-primary">{formatCount(selectedCampaign.metrics.converted)}</div>
-              <div className="text-xs text-cyan mt-1">Rate: {formatPercent(selectedCampaign.metrics.conversionRate)}</div>
-            </div>
-            <div className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB]">
-              <div className="text-xs text-text-secondary mb-1">Revenue</div>
-              <div className="text-xl font-bold text-green-600">{formatINR(selectedCampaign.metrics.revenue)}</div>
-              <div className="text-xs text-text-secondary mt-1">{selectedCampaign.revenueLabel}</div>
-            </div>
-            <div className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB]">
-              <div className="text-xs text-text-secondary mb-1">Spend</div>
-              <div className="text-xl font-bold text-text-primary">{formatINR(selectedCampaign.metrics.cost)}</div>
-              <div className="text-xs text-text-secondary mt-1">of {formatINR(selectedCampaign.budget.allocated)}</div>
-            </div>
-            <div className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB]">
-              <div className="text-xs text-text-secondary mb-1">ROI</div>
-              <div className={`text-xl font-bold ${selectedCampaign.metrics.roi >= 3 ? 'text-green-600' : 'text-amber-600'}`}>
-                {formatROI(selectedCampaign.metrics.roi)}
-              </div>
-              <div className="text-xs text-text-secondary mt-1">Return on investment</div>
-            </div>
-          </div>
-
-          {/* Campaign Trend Chart */}
-          <div className="rounded-lg bg-white p-5 ring-1 ring-[#E5E7EB]">
-            <h3 className="text-sm font-semibold text-text-primary mb-4">Daily Performance Trend</h3>
-            <ResponsiveContainer width="100%" height={220}>
-              <AreaChart data={CAMPAIGN_TREND_DATA}>
-                <defs>
-                  <linearGradient id="campConverted" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#06B6D4" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#06B6D4" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                <XAxis dataKey="day" tick={{ fontSize: 12 }} stroke="#6B7280" />
-                <YAxis tick={{ fontSize: 12 }} stroke="#6B7280" />
-                <Tooltip />
-                <Area type="monotone" dataKey="converted" name="Conversions" stroke="#06B6D4" fillOpacity={1} fill="url(#campConverted)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Channel breakdown for this campaign */}
-          {selectedCampaign.channelMetrics.length > 0 && (
-            <div className="rounded-lg bg-white ring-1 ring-[#E5E7EB] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#E5E7EB]">
-                <h3 className="text-sm font-semibold text-text-primary">Channel Breakdown</h3>
-              </div>
-              <div className="grid grid-cols-3 gap-px bg-[#E5E7EB]">
-                {selectedCampaign.channelMetrics.map((ch) => (
-                  <div key={ch.channel} className="bg-white p-4">
-                    <div className="flex items-center gap-2 mb-3">
-                      <ChannelIcon channel={ch.channel} size={16} />
-                      <span className="text-sm font-medium text-text-primary capitalize">
-                        {ch.channel.replace('_', ' ')}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <div className="text-text-secondary">Sent</div>
-                        <div className="font-semibold text-text-primary">{formatCount(ch.sent)}</div>
-                      </div>
-                      <div>
-                        <div className="text-text-secondary">Conv.</div>
-                        <div className="font-semibold text-cyan">{formatPercent(ch.conversionRate)}</div>
-                      </div>
-                      <div>
-                        <div className="text-text-secondary">Spend</div>
-                        <div className="font-semibold text-text-primary">{formatINR(ch.cost)}</div>
-                      </div>
-                      <div>
-                        <div className="text-text-secondary">ROI</div>
-                        <div className={`font-semibold ${ch.roi >= 3 ? 'text-green-600' : 'text-amber-600'}`}>
-                          {formatROI(ch.roi)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Campaign-specific AI recommendations */}
-          <AIRecommendationsPanel scope="campaign" />
-        </motion.div>
-      )}
-    </div>
-  );
-}
-
-function AgentDeepDive() {
-  const agents = useAgentStore((s) => s.agents);
-  const [selectedAgent, setSelectedAgent] = useState<Agent | null>(agents[0] || null);
-
-  return (
-    <div className="space-y-6">
-      {/* Agent Selector */}
-      <div className="flex items-center gap-4">
-        <span className="text-sm font-medium text-text-secondary">Deep Dive Into:</span>
-        <div className="flex flex-wrap gap-2">
-          {agents.map((a) => (
-            <button
-              key={a.id}
-              onClick={() => setSelectedAgent(a)}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all ${
-                selectedAgent?.id === a.id
-                  ? 'bg-cyan text-white'
-                  : 'bg-gray-100 text-text-secondary hover:bg-gray-200'
-              }`}
-              data-testid={`agent-pill-${a.id}`}
-            >
-              <Bot size={14} />
-              {a.config.name}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {selectedAgent && (
-        <motion.div
-          key={selectedAgent.id}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="space-y-6"
-        >
-          {/* Agent KPIs */}
-          <div className="grid grid-cols-5 gap-4">
-            <div className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB]">
-              <div className="text-xs text-text-secondary mb-1">Total Calls</div>
-              <div className="text-xl font-bold text-text-primary">{selectedAgent.metrics.totalCalls.toLocaleString()}</div>
-              <div className="text-xs text-green-600 mt-1">{selectedAgent.metrics.successfulCalls.toLocaleString()} successful</div>
-            </div>
-            <div className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB]">
-              <div className="text-xs text-text-secondary mb-1">Success Rate</div>
-              <div className={`text-xl font-bold ${selectedAgent.metrics.completionRate >= 90 ? 'text-green-600' : 'text-amber-600'}`}>
-                {selectedAgent.metrics.completionRate.toFixed(1)}%
-              </div>
-              <div className="text-xs text-text-secondary mt-1">Completion rate</div>
-            </div>
-            <div className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB]">
-              <div className="text-xs text-text-secondary mb-1">Failed Calls</div>
-              <div className="text-xl font-bold text-red-600">{selectedAgent.metrics.failedCalls}</div>
-              <div className="text-xs text-text-secondary mt-1">{(100 - selectedAgent.metrics.completionRate).toFixed(1)}% failure</div>
-            </div>
-            <div className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB]">
-              <div className="text-xs text-text-secondary mb-1">Avg Duration</div>
-              <div className="text-xl font-bold text-text-primary">
-                {Math.floor(selectedAgent.metrics.avgDuration / 60)}m {selectedAgent.metrics.avgDuration % 60}s
-              </div>
-              <div className="text-xs text-text-secondary mt-1">Per call</div>
-            </div>
-            <div className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB]">
-              <div className="text-xs text-text-secondary mb-1">Avg Latency</div>
-              <div className={`text-xl font-bold ${selectedAgent.metrics.avgLatency < 500 ? 'text-green-600' : 'text-amber-600'}`}>
-                {selectedAgent.metrics.avgLatency}ms
-              </div>
-              <div className="text-xs text-text-secondary mt-1">Response time</div>
-            </div>
-          </div>
-
-          {/* Agent Config Summary */}
-          <div className="rounded-lg bg-white p-5 ring-1 ring-[#E5E7EB]">
-            <h3 className="text-sm font-semibold text-text-primary mb-3">Agent Configuration</h3>
-            <div className="grid grid-cols-4 gap-4">
-              <div className="flex items-center gap-3">
-                <div className="text-xs text-text-secondary">Model:</div>
-                <div className="text-sm font-medium text-text-primary">{selectedAgent.config.model}</div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="text-xs text-text-secondary">Voice:</div>
-                <div className="text-sm font-medium text-text-primary capitalize">{selectedAgent.config.voice}</div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="text-xs text-text-secondary">Use Case:</div>
-                <div className="text-sm font-medium text-text-primary capitalize">{selectedAgent.config.useCase}</div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="text-xs text-text-secondary">Version:</div>
-                <div className="text-sm font-medium text-text-primary">v{selectedAgent.version}</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Agent Trend Chart */}
-          <div className="rounded-lg bg-white p-5 ring-1 ring-[#E5E7EB]">
-            <h3 className="text-sm font-semibold text-text-primary mb-4">Daily Call Volume & Success</h3>
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={AGENT_TREND_DATA}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                <XAxis dataKey="day" tick={{ fontSize: 12 }} stroke="#6B7280" />
-                <YAxis tick={{ fontSize: 12 }} stroke="#6B7280" />
-                <Tooltip />
-                <Bar dataKey="calls" name="Total Calls" fill="#E5E7EB" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="success" name="Successful" fill="#06B6D4" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Quick Links */}
-          <div className="grid grid-cols-3 gap-4">
-            <Link
-              to={`/agents/${selectedAgent.id}`}
-              className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB] hover:ring-2 hover:ring-cyan transition-all flex items-center gap-3"
-              data-testid="link-agent-detail"
-            >
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-50">
-                <Bot size={20} className="text-purple-600" />
-              </div>
-              <div>
-                <div className="text-sm font-semibold text-text-primary">View Full Evaluation</div>
-                <div className="text-xs text-text-secondary">Transcripts, failures, prompt analysis</div>
-              </div>
-              <ArrowRight size={16} className="text-text-secondary ml-auto" />
-            </Link>
-            <Link
-              to={`/agents/${selectedAgent.id}`}
-              className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB] hover:ring-2 hover:ring-cyan transition-all flex items-center gap-3"
-            >
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50">
-                <AlertTriangle size={20} className="text-amber-600" />
-              </div>
-              <div>
-                <div className="text-sm font-semibold text-text-primary">Failure Analysis</div>
-                <div className="text-xs text-text-secondary">{selectedAgent.metrics.failedCalls} failures to investigate</div>
-              </div>
-              <ArrowRight size={16} className="text-text-secondary ml-auto" />
-            </Link>
-            <Link
-              to={`/agents/${selectedAgent.id}`}
-              className="rounded-lg bg-white p-4 ring-1 ring-[#E5E7EB] hover:ring-2 hover:ring-cyan transition-all flex items-center gap-3"
-            >
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-cyan/10">
-                <Sparkles size={20} className="text-cyan" />
-              </div>
-              <div>
-                <div className="text-sm font-semibold text-text-primary">Prompt Enhancement</div>
-                <div className="text-xs text-text-secondary">AI-suggested improvements</div>
-              </div>
-              <ArrowRight size={16} className="text-text-secondary ml-auto" />
-            </Link>
-          </div>
-
-          {/* Agent-specific AI recommendations */}
-          <AIRecommendationsPanel scope="agent" />
-        </motion.div>
-      )}
-    </div>
-  );
+/**
+ * Mock filter dampening — when the user picks a narrower time window or a
+ * subset of campaigns/segments, scale all channel metrics by a deterministic
+ * factor so the page visibly responds. Real implementation would re-query
+ * the analytics warehouse with the filter.
+ */
+function timeScale(p: TimePeriod): number {
+  switch (p) {
+    case '7d': return 0.22;
+    case '30d': return 0.7;
+    case '90d': return 1.4;
+    case 'mtd': return 0.55;
+    case 'all': return 1;
+  }
 }
 
 export function Analytics() {
-  const { campaigns, isDay0, isDay1 } = usePhaseData();
-  const allInsights = useInsights('analytics');
-  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const { campaigns, segments } = usePhaseData();
+  const [timePeriod, setTimePeriod] = useState<TimePeriod>('30d');
+  const [selectedCampaignIds, setSelectedCampaignIds] = useState<Set<string>>(new Set());
+  const [selectedSegmentIds, setSelectedSegmentIds] = useState<Set<string>>(new Set());
 
-  function handleDismiss(id: string) {
-    setDismissed((prev) => new Set([...prev, id]));
+  // Universe of campaigns / segments offered in the filter dropdowns
+  const allCampaigns = campaigns;
+  const allSegments = segments;
+
+  const enriched: EnrichedRow[] = useMemo(() => {
+    // Scale by time period; further dampen by the share of campaigns + segments selected
+    const ts = timeScale(timePeriod);
+    const cFrac = selectedCampaignIds.size === 0 ? 1 : selectedCampaignIds.size / Math.max(1, allCampaigns.length);
+    const sFrac = selectedSegmentIds.size === 0 ? 1 : selectedSegmentIds.size / Math.max(1, allSegments.length);
+    const scale = ts * cFrac * sFrac;
+    return CHANNEL_ANALYTICS.map((r) => {
+      const scaled: AnalyticsChannelRow = {
+        ...r,
+        sent: Math.round(r.sent * scale),
+        delivered: Math.round(r.delivered * scale),
+        opened: Math.round(r.opened * scale),
+        converted: Math.round(r.converted * scale),
+        cost: Math.round(r.cost * scale),
+        revenue: Math.round(r.revenue * scale),
+      };
+      return { ...scaled, ...rowMetrics(scaled) };
+    });
+  }, [timePeriod, selectedCampaignIds, selectedSegmentIds, allCampaigns.length, allSegments.length]);
+
+  function toggleCampaign(id: string) {
+    setSelectedCampaignIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function toggleSegment(id: string) {
+    setSelectedSegmentIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function clearFilters() {
+    setTimePeriod('30d');
+    setSelectedCampaignIds(new Set());
+    setSelectedSegmentIds(new Set());
   }
 
-  if (isDay0 || isDay1) {
-    return (
-      <>
-        <PageHeader title="Analytics" />
-        <div className="mt-8 rounded-lg bg-white ring-1 ring-[#E5E7EB]">
-          <EmptyState
-            icon={BarChart2}
-            title="Analytics will populate after your first campaign completes"
-            description="Once you run campaigns, you'll see cross-campaign analytics, ROI trends, and channel benchmarks here."
-            ctaLabel="Create Campaign"
-            ctaHref="/campaigns/new"
-          />
-        </div>
-      </>
-    );
-  }
+  const filtersActive =
+    timePeriod !== '30d' || selectedCampaignIds.size > 0 || selectedSegmentIds.size > 0;
+
+  // Best of each metric — used to surface "Best" badges and AI summary callouts.
+  const bestConvRow = useMemo(
+    () => enriched.reduce((a, b) => (a.convRate >= b.convRate ? a : b)),
+    [enriched],
+  );
+  const bestRoiRow = useMemo(
+    () => enriched.reduce((a, b) => (a.roi >= b.roi ? a : b)),
+    [enriched],
+  );
+  const mostSentRow = useMemo(
+    () => enriched.reduce((a, b) => (a.sent >= b.sent ? a : b)),
+    [enriched],
+  );
+  const lowestEngagementRow = useMemo(
+    () => enriched.reduce((a, b) => (a.openRate <= b.openRate ? a : b)),
+    [enriched],
+  );
+
+  // Aggregate stats for the AI summary footer
+  const totals = useMemo(() => {
+    const sent = enriched.reduce((s, r) => s + r.sent, 0);
+    const converted = enriched.reduce((s, r) => s + r.converted, 0);
+    const cost = enriched.reduce((s, r) => s + r.cost, 0);
+    const revenue = enriched.reduce((s, r) => s + r.revenue, 0);
+    return {
+      sent,
+      converted,
+      cost,
+      revenue,
+      convRate: sent > 0 ? (converted / sent) * 100 : 0,
+      roi: cost > 0 ? revenue / cost : 0,
+    };
+  }, [enriched]);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28, ease: 'easeOut' }}
-      className="flex flex-col gap-6"
-    >
+    <div className="flex flex-col gap-6">
       <PageHeader
-        title="Analytics"
-        subtitle="Deep-dive performance intelligence across campaigns and agents"
+        title="Channel Analytics"
+        subtitle="How each channel is performing across reach, conversion, and ROI."
       />
 
-      {/* Tab Navigation */}
-      <div className="flex items-center gap-1 rounded-lg bg-gray-100 p-1 w-fit">
-        {([
-          { id: 'overview' as const, label: 'Overview', icon: BarChart2 },
-          { id: 'campaigns' as const, label: 'Campaigns', icon: Megaphone },
-          { id: 'agents' as const, label: 'Agents', icon: Bot },
-        ]).map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            onClick={() => setActiveTab(id)}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-              activeTab === id
-                ? 'bg-white text-text-primary shadow-sm'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-            data-testid={`analytics-tab-${id}`}
-          >
-            <Icon size={16} />
-            {label}
-          </button>
+      {/* Filter bar — time period · campaigns · segments */}
+      <FilterBar
+        timePeriod={timePeriod}
+        onChangeTimePeriod={setTimePeriod}
+        campaigns={allCampaigns.map((c) => ({ id: c.id, name: c.name }))}
+        segments={allSegments.map((s) => ({ id: s.id, name: s.name }))}
+        selectedCampaignIds={selectedCampaignIds}
+        selectedSegmentIds={selectedSegmentIds}
+        onToggleCampaign={toggleCampaign}
+        onToggleSegment={toggleSegment}
+        onClear={clearFilters}
+        filtersActive={filtersActive}
+      />
+
+      {/* 5-channel KPI tiles */}
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {enriched.map((r) => (
+          <ChannelKpiTile key={r.id} row={r} isBestRoi={r.id === bestRoiRow.id} />
         ))}
+      </section>
+
+      {/* Two bar charts side-by-side */}
+      <section className="grid gap-4 lg:grid-cols-2">
+        <ChartPanel title="Conversion rate by channel" subtitle="Higher is better">
+          <BarChartView
+            data={enriched.map((r) => ({ name: r.name, value: r.convRate }))}
+            unit="%"
+            highlightName={bestConvRow.name}
+            colour="#10B981"
+            highlightColour="#047857"
+          />
+        </ChartPanel>
+
+        <ChartPanel title="ROI by channel" subtitle="Revenue ÷ cost">
+          <BarChartView
+            data={enriched.map((r) => ({ name: r.name, value: r.roi }))}
+            unit="x"
+            highlightName={bestRoiRow.name}
+            colour="#00BAF2"
+            highlightColour="#0086B0"
+          />
+        </ChartPanel>
+      </section>
+
+      {/* Detailed breakdown */}
+      <section className="overflow-hidden rounded-2xl bg-surface ring-1 ring-border-subtle">
+        <div className="border-b border-border-subtle px-5 py-4">
+          <h3 className="text-base font-semibold text-text-primary">Detailed breakdown</h3>
+          <p className="text-xs text-text-secondary">
+            Per-channel volumes, costs, and conversion rates. Best-converting channel highlighted.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-surface-sunken">
+              <tr className="text-left text-[10px] font-semibold uppercase tracking-wide text-text-tertiary">
+                <th className="px-4 py-2.5">Channel</th>
+                <th className="px-3 py-2.5 text-right">Sent</th>
+                <th className="px-3 py-2.5 text-right">Delivered</th>
+                <th className="px-3 py-2.5 text-right">Opened</th>
+                <th className="px-3 py-2.5 text-right">Converted</th>
+                <th className="px-3 py-2.5 text-right">Cost</th>
+                <th className="px-4 py-2.5 text-right">Conv. rate</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-subtle">
+              {enriched.map((r) => {
+                const isBestConv = r.id === bestConvRow.id;
+                const meta = CHANNEL_META[r.id];
+                const Icon = meta.icon;
+                return (
+                  <tr
+                    key={r.id}
+                    className={cn('text-text-primary', isBestConv ? 'bg-emerald-50/60' : '')}
+                  >
+                    <td className="px-4 py-3">
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          className={cn(
+                            'flex h-7 w-7 items-center justify-center rounded-md',
+                            meta.iconClass,
+                          )}
+                        >
+                          <Icon size={14} />
+                        </span>
+                        <span className="font-semibold">{r.name}</span>
+                        {isBestConv && (
+                          <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700">
+                            Best
+                          </span>
+                        )}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono">{fmtNum(r.sent)}</td>
+                    <td className="px-3 py-3 text-right font-mono">{fmtNum(r.delivered)}</td>
+                    <td className="px-3 py-3 text-right font-mono">{fmtNum(r.opened)}</td>
+                    <td className="px-3 py-3 text-right font-mono">{fmtNum(r.converted)}</td>
+                    <td className="px-3 py-3 text-right font-mono text-text-secondary">
+                      {fmtINR(r.cost)}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <span className={cn('font-mono font-semibold', isBestConv && 'text-emerald-700')}>
+                        {r.convRate.toFixed(2)}%
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* AI Summary */}
+      <AISummary
+        bestConvRow={bestConvRow}
+        bestRoiRow={bestRoiRow}
+        mostSentRow={mostSentRow}
+        lowestEngagementRow={lowestEngagementRow}
+        totals={totals}
+      />
+    </div>
+  );
+}
+
+/* ─── Channel KPI tile ─────────────────────────────────────────────────── */
+
+function ChannelKpiTile({
+  row,
+  isBestRoi,
+}: {
+  row: EnrichedRow;
+  isBestRoi: boolean;
+}) {
+  const meta = CHANNEL_META[row.id];
+  const Icon = meta.icon;
+  return (
+    <div
+      className={cn(
+        'rounded-xl border bg-surface p-4',
+        isBestRoi ? 'border-amber-300 ring-2 ring-amber-200/50' : 'border-border-subtle',
+      )}
+    >
+      <div className="flex items-start justify-between">
+        <span className="inline-flex items-center gap-2">
+          <span className={cn('flex h-7 w-7 items-center justify-center rounded-md', meta.iconClass)}>
+            <Icon size={14} />
+          </span>
+          <span className="text-sm font-semibold text-text-primary">{row.name}</span>
+        </span>
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-text-tertiary">
+          ROI
+        </span>
       </div>
 
-      {/* Tab Content */}
-      <AnimatePresence mode="wait">
-        {activeTab === 'overview' && (
-          <motion.div
-            key="overview"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="space-y-6"
+      <div className="mt-3 flex items-baseline justify-between">
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-text-tertiary">Conv. rate</p>
+          <p className="text-2xl font-semibold text-text-primary tabular-nums">
+            {row.convRate.toFixed(1)}%
+          </p>
+        </div>
+        <p className="text-xl font-semibold text-text-primary tabular-nums">
+          {row.roi.toFixed(1)}
+          <span className="text-sm font-normal text-text-secondary">x</span>
+        </p>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border-subtle pt-2 text-[11px]">
+        <div>
+          <p className="text-text-tertiary">Sent</p>
+          <p className="font-mono text-text-primary">{fmtNum(row.sent)}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-text-tertiary">Converted</p>
+          <p className="font-mono text-text-primary">{fmtNum(row.converted)}</p>
+        </div>
+        <div>
+          <p className="text-text-tertiary">Cost</p>
+          <p className="font-mono text-text-secondary">{fmtINR(row.cost)}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-text-tertiary">Revenue</p>
+          <p className="font-mono text-emerald-700">{fmtINR(row.revenue)}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── Chart panel + bar chart ──────────────────────────────────────────── */
+
+function ChartPanel({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl bg-surface ring-1 ring-border-subtle p-4">
+      <div className="mb-3">
+        <h3 className="text-sm font-semibold text-text-primary">{title}</h3>
+        <p className="text-[11px] text-text-tertiary">{subtitle}</p>
+      </div>
+      <div className="h-56">{children}</div>
+    </div>
+  );
+}
+
+function BarChartView({
+  data,
+  unit,
+  highlightName,
+  colour,
+  highlightColour,
+}: {
+  data: Array<{ name: string; value: number }>;
+  unit: '%' | 'x';
+  highlightName?: string;
+  colour: string;
+  highlightColour: string;
+}) {
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <BarChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+        <CartesianGrid stroke="#F3F4F6" strokeDasharray="3 3" vertical={false} />
+        <XAxis
+          dataKey="name"
+          tick={{ fontSize: 11, fill: '#6B7280' }}
+          axisLine={false}
+          tickLine={false}
+        />
+        <YAxis
+          tick={{ fontSize: 11, fill: '#6B7280' }}
+          axisLine={false}
+          tickLine={false}
+          tickFormatter={(v: number) => (unit === '%' ? `${v}%` : `${v}x`)}
+        />
+        <Tooltip
+          cursor={{ fill: 'rgba(0,0,0,0.04)' }}
+          formatter={(v) => {
+            const n = typeof v === 'number' ? v : Number(v);
+            return [unit === '%' ? `${n.toFixed(2)}%` : `${n.toFixed(1)}x`, ''];
+          }}
+          contentStyle={{ borderRadius: 8, border: '1px solid #E5E7EB', fontSize: 12 }}
+        />
+        <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+          {data.map((entry) => (
+            <Cell
+              key={entry.name}
+              fill={entry.name === highlightName ? highlightColour : colour}
+            />
+          ))}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+/* ─── AI Summary ──────────────────────────────────────────────────────── */
+
+function AISummary({
+  bestConvRow,
+  bestRoiRow,
+  mostSentRow,
+  lowestEngagementRow,
+  totals,
+}: {
+  bestConvRow: EnrichedRow;
+  bestRoiRow: EnrichedRow;
+  mostSentRow: EnrichedRow;
+  lowestEngagementRow: EnrichedRow;
+  totals: { sent: number; converted: number; cost: number; revenue: number; convRate: number; roi: number };
+}) {
+  return (
+    <section className="overflow-hidden rounded-2xl bg-surface ring-1 ring-border-subtle">
+      <div className="flex items-start gap-3 border-b border-border-subtle px-5 py-4">
+        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-violet-50 text-violet-600">
+          <Sparkles size={15} />
+        </div>
+        <div>
+          <h3 className="text-base font-semibold text-text-primary">AI Summary</h3>
+          <p className="text-xs text-text-secondary">
+            Auto-generated read of your channel mix — what's working, what to watch.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+        <InsightCard
+          tone="gold"
+          icon={Trophy}
+          title={`${bestConvRow.name} leads on conversion`}
+          body={`${bestConvRow.name} is converting at ${bestConvRow.convRate.toFixed(2)}% — the highest of all channels. Worth using it for high-value cohorts where the cost-per-conversion is justified.`}
+        />
+        <InsightCard
+          tone="yellow"
+          icon={IndianRupee}
+          title={`${bestRoiRow.name} returns the most per rupee`}
+          body={`At ${bestRoiRow.roi.toFixed(1)}× ROI, ${bestRoiRow.name} is the most efficient channel right now. Consider widening its share of the channel mix for cost-sensitive campaigns.`}
+        />
+        <InsightCard
+          tone="blue"
+          icon={Users}
+          title={`${mostSentRow.name} is reaching the most users`}
+          body={`${fmtNum(mostSentRow.sent)} contacts reached this period. Good for awareness, but ${mostSentRow.convRate.toFixed(2)}% conversion suggests pairing with a higher-intent channel.`}
+        />
+        <InsightCard
+          tone="red"
+          icon={AlertTriangle}
+          title={`${lowestEngagementRow.name} engagement is trailing`}
+          body={`Open rate sits at ${lowestEngagementRow.openRate.toFixed(1)}% — well below the channel mix. Consider testing new content variants or shifting volume to a stronger channel.`}
+        />
+      </div>
+
+      <div className="grid gap-4 border-t border-border-subtle bg-surface-sunken px-5 py-4 sm:grid-cols-4">
+        <SummaryStat label="Total sent" value={fmtNum(totals.sent)} />
+        <SummaryStat label="Total converted" value={fmtNum(totals.converted)} />
+        <SummaryStat label="Total spend" value={fmtINR(totals.cost)} />
+        <SummaryStat label="Overall ROI" value={`${totals.roi.toFixed(1)}x`} tone="positive" />
+      </div>
+    </section>
+  );
+}
+
+const TONE_STYLES: Record<
+  'gold' | 'yellow' | 'blue' | 'red',
+  { card: string; iconBg: string; iconText: string; titleText: string }
+> = {
+  gold: {
+    card: 'border-amber-200 bg-amber-50/60',
+    iconBg: 'bg-amber-100',
+    iconText: 'text-amber-700',
+    titleText: 'text-amber-900',
+  },
+  yellow: {
+    card: 'border-yellow-200 bg-yellow-50/60',
+    iconBg: 'bg-yellow-100',
+    iconText: 'text-yellow-700',
+    titleText: 'text-yellow-900',
+  },
+  blue: {
+    card: 'border-cyan/30 bg-cyan/5',
+    iconBg: 'bg-cyan/15',
+    iconText: 'text-cyan',
+    titleText: 'text-text-primary',
+  },
+  red: {
+    card: 'border-rose-200 bg-rose-50/60',
+    iconBg: 'bg-rose-100',
+    iconText: 'text-rose-700',
+    titleText: 'text-rose-900',
+  },
+};
+
+function InsightCard({
+  tone,
+  icon: Icon,
+  title,
+  body,
+}: {
+  tone: 'gold' | 'yellow' | 'blue' | 'red';
+  icon: LucideIcon;
+  title: string;
+  body: string;
+}) {
+  const s = TONE_STYLES[tone];
+  return (
+    <article className={cn('rounded-xl border p-3.5', s.card)}>
+      <div className="flex items-start gap-2.5">
+        <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-md', s.iconBg, s.iconText)}>
+          <Icon size={15} />
+        </span>
+        <div>
+          <p className={cn('text-sm font-semibold leading-snug', s.titleText)}>{title}</p>
+          <p className="mt-1 text-[11px] leading-snug text-text-secondary">{body}</p>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function SummaryStat({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone?: 'positive';
+}) {
+  return (
+    <div>
+      <p className="text-[10px] uppercase tracking-wide text-text-tertiary flex items-center gap-1">
+        {label}
+        {tone === 'positive' && <TrendingUp size={10} className="text-emerald-600" />}
+      </p>
+      <p
+        className={cn(
+          'mt-0.5 text-lg font-semibold tabular-nums',
+          tone === 'positive' ? 'text-emerald-700' : 'text-text-primary',
+        )}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+/* ─── FilterBar ─────────────────────────────────────────────────────── */
+
+interface FilterBarProps {
+  timePeriod: TimePeriod;
+  onChangeTimePeriod: (p: TimePeriod) => void;
+  campaigns: Array<{ id: string; name: string }>;
+  segments: Array<{ id: string; name: string }>;
+  selectedCampaignIds: Set<string>;
+  selectedSegmentIds: Set<string>;
+  onToggleCampaign: (id: string) => void;
+  onToggleSegment: (id: string) => void;
+  onClear: () => void;
+  filtersActive: boolean;
+}
+
+function FilterBar({
+  timePeriod,
+  onChangeTimePeriod,
+  campaigns,
+  segments,
+  selectedCampaignIds,
+  selectedSegmentIds,
+  onToggleCampaign,
+  onToggleSegment,
+  onClear,
+  filtersActive,
+}: FilterBarProps) {
+  return (
+    <section className="rounded-xl border border-border-subtle bg-surface p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 pr-2 text-[11px] font-semibold uppercase tracking-wide text-text-tertiary">
+          <FilterIcon size={12} />
+          Filters
+        </div>
+
+        {/* Time period */}
+        <FilterDropdown
+          icon={Calendar}
+          label="Time period"
+          summary={TIME_PERIODS.find((p) => p.id === timePeriod)?.label ?? ''}
+          accent="cyan"
+          single
+        >
+          {TIME_PERIODS.map((p) => (
+            <FilterRow
+              key={p.id}
+              checked={timePeriod === p.id}
+              label={p.label}
+              onClick={() => onChangeTimePeriod(p.id)}
+            />
+          ))}
+        </FilterDropdown>
+
+        {/* Campaigns multi */}
+        <FilterDropdown
+          icon={Megaphone}
+          label="Campaigns"
+          summary={
+            selectedCampaignIds.size === 0
+              ? 'All campaigns'
+              : `${selectedCampaignIds.size} selected`
+          }
+          accent="emerald"
+        >
+          {campaigns.length === 0 ? (
+            <p className="px-2 py-1.5 text-[11px] text-text-tertiary">No campaigns yet</p>
+          ) : (
+            campaigns.map((c) => (
+              <FilterRow
+                key={c.id}
+                checked={selectedCampaignIds.has(c.id)}
+                label={c.name}
+                onClick={() => onToggleCampaign(c.id)}
+              />
+            ))
+          )}
+        </FilterDropdown>
+
+        {/* Segments multi */}
+        <FilterDropdown
+          icon={Users}
+          label="Segments"
+          summary={
+            selectedSegmentIds.size === 0
+              ? 'All segments'
+              : `${selectedSegmentIds.size} selected`
+          }
+          accent="violet"
+        >
+          {segments.length === 0 ? (
+            <p className="px-2 py-1.5 text-[11px] text-text-tertiary">No segments yet</p>
+          ) : (
+            segments.map((s) => (
+              <FilterRow
+                key={s.id}
+                checked={selectedSegmentIds.has(s.id)}
+                label={s.name}
+                onClick={() => onToggleSegment(s.id)}
+              />
+            ))
+          )}
+        </FilterDropdown>
+
+        {filtersActive && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="ml-auto rounded-md border border-border-default bg-surface px-2 py-1 text-[11px] font-medium text-text-secondary hover:bg-bg-muted hover:text-text-primary"
           >
-            <KPIBar />
-            <CostRevenueChart />
+            Reset
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
 
-            {/* AI Recommendations - All */}
-            <AIRecommendationsPanel scope="all" />
+function FilterDropdown({
+  icon: Icon,
+  label,
+  summary,
+  accent,
+  single,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  summary: string;
+  accent: 'cyan' | 'emerald' | 'violet';
+  single?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const accentClasses = {
+    cyan: 'text-cyan',
+    emerald: 'text-emerald-600',
+    violet: 'text-violet-600',
+  } as const;
 
-            {/* AI Insights from existing system */}
-            {allInsights.length > 0 && (
-              <section className="flex flex-col gap-3">
-                <h2 className="text-sm font-semibold text-text-primary">Platform Insights</h2>
-                <div className="flex flex-col gap-2">
-                  {allInsights
-                    .filter((ins: Insight) => !dismissed.has(ins.id))
-                    .map((ins: Insight) => (
-                      <InlineInsight
-                        key={ins.id}
-                        insight={ins}
-                        onDismiss={ins.dismissable ? () => handleDismiss(ins.id) : undefined}
-                      />
-                    ))}
-                </div>
-              </section>
+  // Click-outside / Esc
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1.5 rounded-md border border-border-default bg-surface px-2.5 py-1.5 text-xs font-medium text-text-primary hover:bg-bg-muted"
+      >
+        <Icon size={12} className={accentClasses[accent]} />
+        <span className="text-text-tertiary">{label}:</span>
+        <span className="font-semibold">{summary}</span>
+        <span className="ml-0.5 text-text-tertiary">▾</span>
+      </button>
+      {open && (
+        <>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-30 cursor-default"
+          />
+          <div
+            role="menu"
+            className="absolute left-0 top-full mt-1 z-40 min-w-[220px] max-h-72 overflow-y-auto rounded-md border border-border-subtle bg-surface-raised p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
+          >
+            {!single && (
+              <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-text-tertiary">
+                Select multiple
+              </p>
             )}
-          </motion.div>
-        )}
+            {children}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
-        {activeTab === 'campaigns' && (
-          <motion.div
-            key="campaigns"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-          >
-            <CampaignDeepDive campaigns={campaigns} />
-          </motion.div>
+function FilterRow({
+  checked,
+  label,
+  onClick,
+}: {
+  checked: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] text-text-primary hover:bg-surface-sunken"
+    >
+      <span
+        className={cn(
+          'flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border',
+          checked ? 'bg-cyan border-cyan' : 'bg-surface border-border-default',
         )}
-
-        {activeTab === 'agents' && (
-          <motion.div
-            key="agents"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-          >
-            <AgentDeepDive />
-          </motion.div>
+        aria-hidden
+      >
+        {checked && (
+          <svg width="10" height="10" viewBox="0 0 10 10" className="text-white">
+            <path d="M2 5l2 2 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+          </svg>
         )}
-      </AnimatePresence>
-    </motion.div>
+      </span>
+      <span className="flex-1 truncate">{label}</span>
+    </button>
   );
 }

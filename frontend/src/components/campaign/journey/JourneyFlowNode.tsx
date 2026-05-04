@@ -438,7 +438,13 @@ function AgentNode({ id, data, selected }: { id: string; data: JourneyNodeData; 
 }
 
 function LogicNode({ data, selected }: { data: JourneyNodeData; selected: boolean }) {
-  const meta = LOGIC_META[data.kind] ?? { Icon: GitBranch, label: data.kind.toUpperCase() };
+  const baseMeta = LOGIC_META[data.kind] ?? { Icon: GitBranch, label: data.kind.toUpperCase() };
+  // Allow per-instance overrides (e.g. agent-generated traffic split with a
+  // custom typeLabel) — fall back to the kind-level default otherwise.
+  const meta = {
+    ...baseMeta,
+    label: data.typeLabel ? data.typeLabel.toUpperCase() : baseMeta.label,
+  };
   const { Icon } = meta;
 
   // Concise readout

@@ -26,9 +26,9 @@ const RAIL_ICONS: RailIcon[] = [
 
 /** Map a category id to one of the existing PALETTE_GROUPS titles. */
 const CATEGORY_TO_GROUP: Record<Exclude<PaletteCategoryId, 'templates'>, string> = {
-  messaging: 'Messaging nodes',
-  agents: 'Agent nodes',
-  logic: 'Logic & flow',
+  messaging: 'Messages',
+  agents: 'AI Agents',
+  logic: 'Logic',
 };
 
 interface JourneyPaletteDrawerProps {
@@ -121,8 +121,8 @@ export function JourneyPaletteDrawer({
       <div
         ref={drawerRef}
         className={[
-          'absolute right-14 top-0 bottom-0 z-30 w-[280px] overflow-hidden border-l border-border-subtle bg-surface transition-transform duration-200 ease-out',
-          open ? 'translate-x-0 shadow-[var(--shadow-lg)]' : 'translate-x-full',
+          'absolute right-14 top-0 bottom-0 z-20 w-[280px] overflow-hidden border-l border-border-subtle bg-surface',
+          open ? 'shadow-[var(--shadow-lg)]' : 'hidden',
         ].join(' ')}
         aria-hidden={!open}
       >

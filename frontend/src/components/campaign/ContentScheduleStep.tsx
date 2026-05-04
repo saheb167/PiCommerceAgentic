@@ -253,6 +253,9 @@ function SimpleDropdownSelect<T extends string>({
 interface ContentScheduleStepProps {
   campaignData: CampaignData;
   onUpdate: (updates: Partial<CampaignData>) => void;
+  /** When provided, the component renders ONLY that section. Used by the
+   *  Quick-run wizard which now splits this step into two clearer steps. */
+  subStep?: 'schedule' | 'content';
 }
 
 const SMS_ACCOUNTS = ['Paytm SMS — Primary', 'Paytm SMS — Transactional', 'Custom'] as const;
@@ -654,9 +657,13 @@ function ChannelRow({
   );
 }
 
-// ─── ContentScheduleStep (simple send: channels + content + schedule) ───────
+// ─── ContentScheduleStep — split into Schedule + Content sub-steps for the
+//     Quick-run wizard. Pass subStep="schedule" or "content" to render only
+//     one section; omit subStep to render both (legacy callers).
 
-export function ContentScheduleStep({ campaignData, onUpdate }: ContentScheduleStepProps) {
+export function ContentScheduleStep({ campaignData, onUpdate, subStep }: ContentScheduleStepProps) {
+  const showSchedule = subStep == null || subStep === 'schedule';
+  const showContent = subStep == null || subStep === 'content';
   const { segments, isAtLeast } = usePhaseData();
 
   const selectedSegment = segments.find((s) => s.id === campaignData.segmentId);
@@ -855,26 +862,84 @@ export function ContentScheduleStep({ campaignData, onUpdate }: ContentScheduleS
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
+      {/* Header — copy adapts to which sub-step is active */}
       <div>
-        <h2 className="text-base font-semibold text-text-primary">Content &amp; Schedule</h2>
+        <h2 className="text-base font-semibold text-text-primary">
+          {subStep === 'content'
+            ? 'Channels & content'
+            : subStep === 'schedule'
+              ? 'Schedule & trigger'
+              : 'Content & Schedule'}
+        </h2>
         <p className="mt-1 text-sm text-text-secondary">
-          Enable channels, configure message variants for each, then set when this campaign runs.
+          {subStep === 'content'
+            ? 'Pick channels and configure message variants for each.'
+            : subStep === 'schedule'
+              ? 'Set when this campaign runs and the budget + priority. Smart + AI is the recommended default.'
+              : 'Enable channels, configure message variants for each, then set when this campaign runs.'}
         </p>
       </div>
 
+      {showSchedule && (
+      <>
       <div className="rounded-lg border border-[#E5E7EB] bg-white p-5">
         <h3 className="text-sm font-semibold text-text-primary">When &amp; how should we send?</h3>
         <p className="mt-0.5 text-xs text-text-secondary">
-          Choose delivery mode first. Smart mode generates a cohort + channel + timing plan you can refine in the journey canvas.
+          Smart + AI is the recommended default. The agent designs sub-cohort + channel + timing
+          with fallbacks. Pick a different mode only if you need full manual control.
         </p>
-        {/* Phase 4 D.1.5 — quick run offers one-time / recurring / smart_ai only.
-            Event-triggered sends belong in the journey canvas, not in a single-send wizard. */}
-        <div className="mt-3 grid gap-3 md:grid-cols-3">
-          <ScheduleModeCard id="one-time" title="One time" description="Send to this segment once at a specific time." />
-          <ScheduleModeCard id="recurring" title="Recurring" description="Repeat send on a schedule (daily, weekly, monthly)." />
-          <ScheduleModeCard id="smart_ai" title="Smart + AI" description="Set a window. Our intelligence engine designs the sub-cohort + channel + timing plan with fallbacks." />
+
+        {/* Smart + AI — primary, always visible */}
+        <div className="mt-3">
+          <ScheduleModeCard
+            id="smart_ai"
+            title="Smart + AI (recommended)"
+            description="Tell the agent your trigger and constraints; it designs the rest."
+          />
         </div>
+
+        {/* Hidden alternatives — shown when user clicks "More delivery modes" */}
+        {campaignData.schedule.type === 'smart_ai' ? (
+          <button
+            type="button"
+            onClick={() => onUpdate({ schedule: { ...campaignData.schedule, type: 'one-time' } })}
+            className="mt-3 text-xs font-semibold text-cyan hover:underline"
+          >
+            More delivery modes →
+          </button>
+        ) : (
+          <>
+            <div className="mt-3 flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                Manual modes
+              </p>
+              <button
+                type="button"
+                onClick={() => onUpdate({ schedule: { ...campaignData.schedule, type: 'smart_ai' } })}
+                className="text-xs font-semibold text-cyan hover:underline"
+              >
+                ← Back to Smart + AI
+              </button>
+            </div>
+            <div className="mt-2 grid gap-3 md:grid-cols-3">
+              <ScheduleModeCard
+                id="one-time"
+                title="One time"
+                description="Send to this segment once at a specific time."
+              />
+              <ScheduleModeCard
+                id="recurring"
+                title="Recurring"
+                description="Repeat send on a schedule (daily, weekly, monthly)."
+              />
+              <ScheduleModeCard
+                id="event"
+                title="Event-based"
+                description="Trigger when a user performs a specific event in your platform."
+              />
+            </div>
+          </>
+        )}
       </div>
 
       {campaignData.schedule.type !== 'smart_ai' && (
@@ -1521,13 +1586,127 @@ export function ContentScheduleStep({ campaignData, onUpdate }: ContentScheduleS
             <div>
               <h3 className="text-sm font-semibold text-text-primary">Smart campaign setup</h3>
               <p className="mt-0.5 text-xs text-text-secondary">
-                Set the window and constraints. AI will optimize delivery and suggest a channel + follow up sequence.
+                First pick how the campaign should fire — bound by a time window or by a user
+                event. AI then optimises delivery and the channel + follow-up sequence.
               </p>
             </div>
           </div>
 
+          {/* Smart trigger toggle — Time-based vs Event-based */}
+          <div className="mt-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
+              Trigger type
+            </p>
+            <div className="mt-2 grid gap-3 md:grid-cols-2">
+              {[
+                {
+                  id: 'time' as const,
+                  title: 'Time-based',
+                  description: 'Run within a start/end window. Best for promo bursts and bounded sends.',
+                },
+                {
+                  id: 'event' as const,
+                  title: 'Event-based',
+                  description: 'Fire when a user performs an event (KYC started, cart abandoned, etc.).',
+                },
+              ].map((opt) => {
+                const selected = campaignData.schedule.smartTrigger === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdate({ schedule: { ...campaignData.schedule, smartTrigger: opt.id } })
+                    }
+                    className={[
+                      'rounded-lg border bg-white px-4 py-3 text-left transition-all',
+                      selected
+                        ? 'border-cyan ring-1 ring-cyan/30'
+                        : 'border-[#E5E7EB] hover:border-[#D1D5DB]',
+                    ].join(' ')}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-text-primary">{opt.title}</div>
+                        <div className="mt-0.5 text-[11px] text-text-secondary">
+                          {opt.description}
+                        </div>
+                      </div>
+                      {selected && (
+                        <span className="shrink-0 rounded-full bg-cyan px-2 py-0.5 text-[10px] font-semibold text-white">
+                          SELECTED
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,60%)_minmax(0,40%)]">
-            {/* Campaign window */}
+            {/* Left column — Campaign window (time-based) OR Trigger event (event-based) */}
+            {campaignData.schedule.smartTrigger === 'event' ? (
+            <div className="rounded-lg border border-[#E5E7EB] bg-white">
+              <div className="border-b border-[#E5E7EB] px-4 py-3">
+                <p className="text-xs font-semibold text-text-primary">Trigger event</p>
+                <p className="mt-0.5 text-[11px] text-text-secondary">
+                  Pick the event that should start the campaign for each user.
+                </p>
+              </div>
+              <div className="px-4 py-4">
+                <SearchableEventSelect
+                  label="Event"
+                  placeholder="Search events (KYC started, txn failed, cart abandon…)"
+                  value={campaignData.schedule.event.eventName}
+                  selectedSource={campaignData.schedule.event.source}
+                  onSelect={(eventName, source) =>
+                    onUpdate({
+                      schedule: {
+                        ...campaignData.schedule,
+                        event: { ...campaignData.schedule.event, source, eventName },
+                      },
+                    })
+                  }
+                />
+                <div className="mt-4">
+                  <p className="text-xs font-medium text-text-secondary">Goal focus</p>
+                  <div className="mt-2 inline-flex rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-1">
+                    {[
+                      { id: 'start_ai', label: 'Start + AI' },
+                      { id: 'all_round', label: 'All round' },
+                      { id: 'custom', label: 'Custom' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdate({
+                            schedule: {
+                              ...campaignData.schedule,
+                              smartGoalFocus: opt.id as CampaignData['schedule']['smartGoalFocus'],
+                            },
+                          })
+                        }
+                        className={[
+                          'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                          campaignData.schedule.smartGoalFocus === opt.id
+                            ? 'bg-cyan text-white'
+                            : 'text-text-secondary hover:text-text-primary',
+                        ].join(' ')}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="mt-3 text-[11px] text-text-secondary">
+                  The agent picks channels, timing windows and fallbacks for each user when the event
+                  fires. No fixed start/end date is required.
+                </p>
+              </div>
+            </div>
+            ) : (
             <div className="rounded-lg border border-[#E5E7EB] bg-white">
               <div className="border-b border-[#E5E7EB] px-4 py-3">
                 <p className="text-xs font-semibold text-text-primary">Campaign window</p>
@@ -1603,8 +1782,9 @@ export function ContentScheduleStep({ campaignData, onUpdate }: ContentScheduleS
                 </div>
               </div>
             </div>
+            )}
 
-            {/* Constraints & budget */}
+            {/* Constraints & budget — always visible (both time + event triggers) */}
             <div className="rounded-lg border border-[#E5E7EB] bg-white">
               <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
                 <p className="text-xs font-semibold text-text-primary">Constraints &amp; budget</p>
@@ -1709,7 +1889,7 @@ export function ContentScheduleStep({ campaignData, onUpdate }: ContentScheduleS
             </div>
           </div>
 
-          {/* Intelligence engine */}
+          {/* Intelligence engine card below */}
           <div className="mt-4 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -1878,8 +2058,10 @@ export function ContentScheduleStep({ campaignData, onUpdate }: ContentScheduleS
           )}
         </div>
       )}
+      </>
+      )}
 
-      {campaignData.schedule.type !== 'smart_ai' && (
+      {showContent && (
         <div className="rounded-lg border border-[#E5E7EB] bg-white p-5">
           <h3 className="text-sm font-semibold text-text-primary">Channels &amp; message content</h3>
           <p className="mt-0.5 text-xs text-text-secondary">

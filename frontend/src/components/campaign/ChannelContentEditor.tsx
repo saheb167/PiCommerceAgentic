@@ -390,8 +390,8 @@ function TemplatePicker({
   });
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex min-w-[220px] flex-1 items-center gap-2">
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2">
         <select
           value={selectedId}
           onChange={(e) => {
@@ -403,7 +403,7 @@ function TemplatePicker({
               setSelectedId('');
             }
           }}
-          className="w-full max-w-[360px] rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-text-primary outline-none focus:border-cyan focus:ring-2 focus:ring-cyan/20"
+          className="min-w-0 flex-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-text-primary outline-none focus:border-cyan focus:ring-2 focus:ring-cyan/20"
         >
           <option value="">Select from Content Library…</option>
           {filtered.length === 0 && <option value="" disabled>No templates available</option>}
@@ -413,11 +413,16 @@ function TemplatePicker({
             </option>
           ))}
         </select>
-        <RouterLink to="/content-library" className="text-xs font-semibold text-cyan hover:underline">
+        <RouterLink
+          to="/content-library"
+          className="shrink-0 whitespace-nowrap text-xs font-semibold text-cyan hover:underline"
+        >
           Open library →
         </RouterLink>
       </div>
-      <p className="text-[11px] text-text-secondary">Applying a template fills the message text.</p>
+      <p className="text-[11px] text-text-secondary">
+        Applying a template fills the message text.
+      </p>
     </div>
   );
 }
@@ -540,8 +545,8 @@ function WhatsAppPanel({
   templateOnly?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-5">
-      <div className="flex flex-col gap-4">
+    <div className="grid grid-cols-1 gap-5 @[640px]:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-4">
         <TemplatePicker channel="whatsapp" onApplyBody={(body) => onContentChange({ ...content, body })} />
         <div>
           <div className="flex items-center justify-between mb-1">
@@ -650,8 +655,8 @@ function RCSPanel({
   templateOnly?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-5">
-      <div className="flex flex-col gap-4">
+    <div className="grid grid-cols-1 gap-5 @[640px]:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-4">
         <TemplatePicker channel="rcs" onApplyBody={(body) => onContentChange({ ...content, body })} />
         <div>
           <div className="flex items-center justify-between mb-1">
@@ -690,7 +695,7 @@ function RCSPanel({
           />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <div>
+          <div className="min-w-0">
             <InputLabel>Button 1</InputLabel>
             <input
               type="text"
@@ -704,7 +709,7 @@ function RCSPanel({
               ].join(' ')}
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <InputLabel>Button 2</InputLabel>
             <input
               type="text"
@@ -720,7 +725,7 @@ function RCSPanel({
           </div>
         </div>
       </div>
-      <div className="flex flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <InputLabel>Rich Card Preview</InputLabel>
         <div className="flex justify-center rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4">
           <div className="w-52 overflow-hidden rounded-2xl border-2 border-[#E5E7EB] bg-white shadow-sm">
@@ -958,8 +963,8 @@ function InAppBannerPanel({
   onSuggestCopy: () => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-5">
-      <div className="flex flex-col gap-4">
+    <div className="grid grid-cols-1 gap-5 @[640px]:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-4">
         <div>
           <div className="flex items-center justify-between mb-1">
             <InputLabel>Headline</InputLabel>
@@ -1504,17 +1509,19 @@ export function ChannelContentEditor({
   }
 
   return (
-    <VariantManager
-      channel={channel}
-      variants={variants}
-      testing={testing}
-      audienceSize={audienceSize}
-      onVariantsChange={onVariantsChange}
-      onTestingChange={onTestingChange}
-      onPrimaryContentChange={onPrimaryContentChange}
-      onSuggestCopy={handleSuggestCopy}
-      currentVoiceConfig={getCurrentVoiceConfig()}
-      mode={mode}
-    />
+    <div className="@container">
+      <VariantManager
+        channel={channel}
+        variants={variants}
+        testing={testing}
+        audienceSize={audienceSize}
+        onVariantsChange={onVariantsChange}
+        onTestingChange={onTestingChange}
+        onPrimaryContentChange={onPrimaryContentChange}
+        onSuggestCopy={handleSuggestCopy}
+        currentVoiceConfig={getCurrentVoiceConfig()}
+        mode={mode}
+      />
+    </div>
   );
 }
